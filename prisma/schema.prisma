@@ -1,0 +1,378 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  DROPPED
+}
+
+enum SubmissionStatus {
+  PENDING
+  SUBMITTED
+  GRADED
+  OVERDUE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum RiskLevel {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+enum RecommendationPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum NotificationType {
+  ASSIGNMENT_DUE
+  ASSIGNMENT_GRADED
+  ATTENDANCE_WARNING
+  NEW_COURSE_MATERIAL
+  EXAM_SCHEDULED
+  EXAM_RESULT_PUBLISHED
+  AI_RECOMMENDATION
+  ACADEMIC_RISK_WARNING
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  code        String   @unique
+  users       User[]
+  courses     Course[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id                String             @id @default(cuid())
+  name              String
+  email             String             @unique
+  passwordHash      String
+  role              Role
+  avatar            String?
+  departmentId      String?
+  department        Department?        @relation(fields: [departmentId], references: [id])
+  student           Student?
+  teacher           Teacher?
+  admin             Admin?
+  notifications     Notification[]
+  aiInsights        AIInsight[]
+  aiRecommendations AIRecommendation[]
+  risks             AcademicRisk[]
+  chatConversations ChatConversation[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model Student {
+  id                 String                  @id @default(cuid())
+  userId             String                  @unique
+  studentId          String                  @unique
+  semester           Int
+  year               Int
+  gpa                Float                   @default(0)
+  overallAttendance  Float                   @default(0)
+  user               User                    @relation(fields: [userId], references: [id])
+  enrollments        Enrollment[]
+  submissions        AssignmentSubmission[]
+  attendanceRecords  Attendance[]
+  examResults        ExamResult[]
+  academicRecords    AcademicRecord[]
+  studyPlans         StudyPlan[]
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+}
+
+model Teacher {
+  id            String       @id @default(cuid())
+  userId        String       @unique
+  employeeId    String       @unique
+  designation   String
+  user          User         @relation(fields: [userId], references: [id])
+  courses       Course[]
+  assignments   Assignment[]
+  exams         Exam[]
+  attendance    Attendance[]
+  classes       Class[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model Admin {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Course {
+  id            String         @id @default(cuid())
+  code          String         @unique
+  name          String
+  description   String
+  credits       Int
+  semester      Int
+  departmentId  String
+  department    Department     @relation(fields: [departmentId], references: [id])
+  teacherId     String
+  teacher       Teacher        @relation(fields: [teacherId], references: [id])
+  enrollments   Enrollment[]
+  assignments   Assignment[]
+  attendance    Attendance[]
+  exams         Exam[]
+  materials     CourseMaterial[]
+  classes       Class[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Enrollment {
+  id          String           @id @default(cuid())
+  studentId   String
+  courseId    String
+  status      EnrollmentStatus @default(ACTIVE)
+  enrolledAt  DateTime         @default(now())
+  student     Student          @relation(fields: [studentId], references: [id])
+  course      Course           @relation(fields: [courseId], references: [id])
+
+  @@unique([studentId, courseId])
+}
+
+model Class {
+  id          String    @id @default(cuid())
+  courseId    String
+  teacherId   String
+  room        String
+  startsAt    DateTime
+  endsAt      DateTime
+  course      Course    @relation(fields: [courseId], references: [id])
+  teacher     Teacher   @relation(fields: [teacherId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Assignment {
+  id            String                 @id @default(cuid())
+  courseId      String
+  teacherId     String
+  title         String
+  description   String
+  instructions  String
+  dueDate       DateTime
+  maxMarks      Float
+  attachmentUrl String?
+  course        Course                 @relation(fields: [courseId], references: [id])
+  teacher       Teacher                @relation(fields: [teacherId], references: [id])
+  submissions   AssignmentSubmission[]
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+}
+
+model AssignmentSubmission {
+  id            String           @id @default(cuid())
+  assignmentId  String
+  studentId     String
+  fileUrl       String
+  fileName      String
+  fileType      String
+  fileSize      Int
+  submittedAt   DateTime?
+  marks         Float?
+  feedback      String?
+  status        SubmissionStatus @default(PENDING)
+  assignment    Assignment       @relation(fields: [assignmentId], references: [id])
+  student       Student          @relation(fields: [studentId], references: [id])
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([assignmentId, studentId])
+}
+
+model Attendance {
+  id          String           @id @default(cuid())
+  studentId   String
+  courseId    String
+  date        DateTime
+  status      AttendanceStatus
+  markedById  String
+  student     Student          @relation(fields: [studentId], references: [id])
+  course      Course           @relation(fields: [courseId], references: [id])
+  markedBy    Teacher          @relation(fields: [markedById], references: [id])
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([studentId, courseId, date])
+}
+
+model Exam {
+  id          String       @id @default(cuid())
+  courseId    String
+  teacherId   String
+  title       String
+  date        DateTime
+  startTime   String
+  endTime     String
+  room        String
+  totalMarks  Float
+  course      Course       @relation(fields: [courseId], references: [id])
+  teacher     Teacher      @relation(fields: [teacherId], references: [id])
+  results     ExamResult[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model ExamResult {
+  id          String    @id @default(cuid())
+  examId      String
+  studentId   String
+  marks       Float
+  grade       String
+  percentage  Float
+  exam        Exam      @relation(fields: [examId], references: [id])
+  student     Student   @relation(fields: [studentId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([examId, studentId])
+}
+
+model AcademicRecord {
+  id              String    @id @default(cuid())
+  studentId       String
+  semester        Int
+  year            Int
+  gpa             Float
+  attendance      Float
+  assignmentAvg   Float
+  examAvg         Float
+  student         Student   @relation(fields: [studentId], references: [id])
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model AIInsight {
+  id          String    @id @default(cuid())
+  userId      String
+  roleScope   Role
+  title       String
+  summary     String
+  payload     Json
+  user        User      @relation(fields: [userId], references: [id])
+  createdAt   DateTime  @default(now())
+}
+
+model AIRecommendation {
+  id              String                    @id @default(cuid())
+  userId          String
+  title           String
+  description     String
+  priority        RecommendationPriority
+  subject         String
+  reason          String
+  action          String
+  estimatedTime   String
+  payload         Json?
+  user            User                      @relation(fields: [userId], references: [id])
+  createdAt       DateTime                  @default(now())
+}
+
+model AcademicRisk {
+  id                String    @id @default(cuid())
+  userId            String
+  score             Float
+  level             RiskLevel
+  attendanceRisk    Float
+  assignmentRisk    Float
+  examRisk          Float
+  gpaTrendRisk      Float
+  reasons           Json
+  explanation       String?
+  user              User      @relation(fields: [userId], references: [id])
+  createdAt         DateTime  @default(now())
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String
+  type        NotificationType
+  title       String
+  message     String
+  isRead      Boolean          @default(false)
+  user        User             @relation(fields: [userId], references: [id])
+  createdAt   DateTime         @default(now())
+}
+
+model Message {
+  id          String    @id @default(cuid())
+  fromUserId  String
+  toUserId    String
+  content     String
+  createdAt   DateTime  @default(now())
+}
+
+model CourseMaterial {
+  id          String    @id @default(cuid())
+  courseId    String
+  title       String
+  url         String
+  fileType    String
+  course      Course    @relation(fields: [courseId], references: [id])
+  createdAt   DateTime  @default(now())
+}
+
+model StudyPlan {
+  id              String    @id @default(cuid())
+  studentId       String
+  planDate        DateTime
+  subject         String
+  topic           String
+  durationMinutes Int
+  priority        RecommendationPriority
+  task            String
+  student         Student   @relation(fields: [studentId], references: [id])
+  createdAt       DateTime  @default(now())
+}
+
+model ChatConversation {
+  id          String        @id @default(cuid())
+  userId      String
+  title       String
+  user        User          @relation(fields: [userId], references: [id])
+  messages    ChatMessage[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model ChatMessage {
+  id              String            @id @default(cuid())
+  conversationId  String
+  role            String
+  content         String
+  metadata        Json?
+  conversation    ChatConversation  @relation(fields: [conversationId], references: [id])
+  createdAt       DateTime          @default(now())
+}
